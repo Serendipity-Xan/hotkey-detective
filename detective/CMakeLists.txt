@@ -1,23 +1,43 @@
-cmake_minimum_required(VERSION 3.17)
-project(Detective)
+cmake_minimum_required(VERSION 3.20)
+project(HotkeyDetectivePlusApp LANGUAGES CXX RC)
 
-add_executable(${PROJECT_NAME} WIN32
-        src/MainWindow.cpp
-        src/HotkeyTable.cpp
-        src/WindowsUtils.cpp
-        src/Core.cpp
-        src/KeySequence.cpp
-        src/main.cpp
-        res/project/project.rc)
+# Compile UTF-8 resource scripts cleanly with rc.exe
+if(MSVC)
+  set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} /c65001")
+endif()
 
-set_target_properties(${PROJECT_NAME} PROPERTIES
-        OUTPUT_NAME "Hotkey Detective")
+add_executable(HotkeyDetectivePlus WIN32
+  app.manifest
+  res/app.rc
+  src/StagingManager.cpp
+  src/HookEngine.cpp
+  src/HotkeyProber.cpp
+  src/LlKeyboardMonitor.cpp
+  src/HotkeyTable.cpp
+  src/ProberView.cpp
+  src/CloseDialog.cpp
+  src/MainWindow.cpp
+  src/main.cpp
+)
 
-target_link_libraries(${PROJECT_NAME} PUBLIC
-        HkdCommon
-        Hook
-        comctl32)
+set_target_properties(HotkeyDetectivePlus PROPERTIES
+  OUTPUT_NAME "HotkeyDetectivePlus"
+)
 
-target_include_directories(${PROJECT_NAME} PUBLIC
-        include
-        res/project)
+target_include_directories(HotkeyDetectivePlus PRIVATE
+  include
+  res
+  "${CMAKE_SOURCE_DIR}/hook/include"
+)
+
+target_link_libraries(HotkeyDetectivePlus PRIVATE
+  HkdCommon
+  comctl32
+  comdlg32
+  dwmapi
+  ole32
+  shell32
+  user32
+  gdi32
+  advapi32
+)

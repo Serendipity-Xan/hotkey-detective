@@ -1,3 +1,13 @@
-/cmake-build-*
-project.aps
-.vs
+build/
+dist/
+out/
+.vs/
+*.user
+*.suo
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.obj
+*.tlog
+*.log

@@ -1,17 +1,19 @@
-cmake_minimum_required(VERSION 3.17)
-project(Hook)
-include(CMakePrintHelpers)
-cmake_print_variables(PROJECT_BINARY_DIR)
-add_definitions(-DDLL_COMPILE)
+cmake_minimum_required(VERSION 3.20)
+project(HkdHook LANGUAGES CXX)
 
-add_library(${PROJECT_NAME} SHARED
-        src/HkdHook.cpp)
-set_target_properties(${PROJECT_NAME} PROPERTIES
-        OUTPUT_NAME "hook")
+add_library(HkdHook SHARED src/HkdHook.cpp)
 
-target_link_libraries(${PROJECT_NAME} HkdCommon Shlwapi)
-target_include_directories(${PROJECT_NAME} PUBLIC include)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+  set(HKD_HOOK_OUTPUT_NAME "hkd_hook_x64")
+else()
+  set(HKD_HOOK_OUTPUT_NAME "hkd_hook_x86")
+endif()
 
-add_custom_command(TARGET Hook POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:Hook> ${PROJECT_BINARY_DIR}/../detective
+set_target_properties(HkdHook PROPERTIES
+  OUTPUT_NAME "${HKD_HOOK_OUTPUT_NAME}"
+  PREFIX ""
 )
+
+target_compile_definitions(HkdHook PRIVATE HKD_HOOK_EXPORTS)
+target_include_directories(HkdHook PUBLIC include)
+target_link_libraries(HkdHook PRIVATE HkdCommon user32 kernel32)
