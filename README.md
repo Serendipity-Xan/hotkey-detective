@@ -1,75 +1,79 @@
 # Hotkey Detective Plus
 
-基于开源项目 [ITachiLab/hotkey-detective](https://github.com/ITachiLab/hotkey-detective)（`1.2.0-alpha` 分支，commit `8c10832`，`GPL-3.0`）重构增强的 **Windows 全局热键排查工具**。
+English | [简体中文](README.zh-CN.md)
 
-坚持 **纯用户态、免内核驱动、静态链接 CRT（零第三方运行时依赖）、轻量便携** 路线，整套绿色运行文件合计不足 800 KB。
+A refactored and enhanced **Windows global hotkey inspector** based on [ITachiLab/hotkey-detective](https://github.com/ITachiLab/hotkey-detective) (`1.2.0-alpha`, commit `8c10832`, `GPL-3.0`).
+
+Built strictly around **pure user-mode, driverless, statically linked CRT (`/MT`, zero third-party runtime dependencies), and lightweight portability** — the entire portable runtime bundle is under 800 KB.
 
 ---
 
-## 核心特性与相对原版的改进
+## Key Improvements over Upstream (`1.2.0-alpha`)
 
-| 能力维度 | 原版 (`1.2.0-alpha`) | Hotkey Detective Plus |
+| Capability | Upstream (`1.2.0-alpha`) | Hotkey Detective Plus |
 | :--- | :--- | :--- |
-| **`RegisterHotKey(NULL)` 线程热键（如 PixPin / Qt `QxtGlobalShortcut`）** | 仅传 `MSG::hwnd`（为 `NULL`），主程序查 PID 失败导致 **Process path 为空** | Hook DLL 直接在目标进程上下文上报 `PID`、`TID`、`HWND`、架构与自身缓存路径，100% 识别 |
-| **高权限进程路径与句柄管理** | `OpenProcess(PROCESS_QUERY_INFORMATION)` 面对提权进程易 `ACCESS_DENIED`，且漏 `CloseHandle` 泄漏句柄 | 改用 `PROCESS_QUERY_LIMITED_INFORMATION` + 动态路径缓冲 + Toolhelp 兜底 + RAII 句柄零泄漏 |
-| **跨 UIPI 通信** | 管理员运行时未处理 UIPI，普通权限进程 `PostMessage` 易被静默拦截 | 改用带低完整性标签 `S:(ML;;NW;;;LW)` 的跨架构共享内存环形队列 + 命名事件，彻底免疫 UIPI |
-| **x64 与 x86 覆盖** | 需分别手动打开 x64 和 x86 两个程序逐个排查 | **单主程序自动托管 `hkd_helper_x86.exe`**（Job Object 绑定防孤儿），一次运行同时覆盖 64 位与 32 位进程 |
-| **退出时 DLL 卸载与文件占用** | `DllMain` 内 `CreateThread` + `FreeLibraryAndExitThread` 存在 Loader Lock 与崩溃风险，且关闭后 DLL 常被占用无法删除 | 极简 `DllMain` + `InitOnce` 延迟初始化 + `UnhookWindowsHookEx` + 广播/定向 `WM_NULL` 温和唤醒 + **运行期 `%TEMP%` 影子副本隔离**，退出后主目录立即可删改 |
-| **空闲热键探测** | 无 | 内置**候选热键空闲探测器**：`RegisterHotKey(NULL)` 试探后即刻注销，零副作用批量/单键检测并自动推荐空闲替代组合 |
-| **低级键盘钩子吞键识别** | 被 `WH_KEYBOARD_LL` 吞键时界面毫无反应 | 安装只观测不拦截的 `WH_KEYBOARD_LL`，通过三路交叉比对精准区分 **未占用 / 高权限系统 `RegisterHotKey` / 疑似 `WH_KEYBOARD_LL` 吞键** |
-| **`WM_SETHOTKEY` 捕获精度** | 依赖 `WM_ACTIVATE`，鼠标点击切换窗口也会产生误报 | 结合 `WH_KEYBOARD_LL` 同步时间戳与键值精确关联，零误报识别 `WM_SETHOTKEY` 与跨进程 `SC_HOTKEY` |
-| **界面与交互** | 2 列基础表格、无缩放/过滤/右键菜单 | ComCtl32 v6 + Per-Monitor DPI V2 + 暗色标题栏自动跟随；7 列表格（时间/热键/PID/架构/机制/进程名/路径说明）、实时过滤、右键打开文件位置/复制路径/导出 CSV、顶部一键“以管理员重启” |
+| **`RegisterHotKey(NULL)` thread hotkeys (e.g. PixPin / Qt `QxtGlobalShortcut`)** | Only passes `MSG::hwnd` (`NULL`); host fails to query PID and displays an **empty Process path** | Hook DLL reports `PID`, `TID`, `HWND`, architecture, and cached image path directly inside the target process context |
+| **Elevated process paths & handle hygiene** | `OpenProcess(PROCESS_QUERY_INFORMATION)` fails with `ACCESS_DENIED` on elevated targets and leaks handles | Uses `PROCESS_QUERY_LIMITED_INFORMATION`, dynamic path buffers, Toolhelp fallback, and RAII handles |
+| **Cross-UIPI communication** | `PostMessage` from normal processes to an elevated host is silently dropped by UIPI | Fixed-ABI shared-memory lock-free ring buffer + named events with Low Mandatory Integrity Label `S:(ML;;NW;;;LW)` |
+| **x64 & x86 process coverage** | Requires launching separate 64-bit and 32-bit executables manually | **Single x64 entry auto-manages `hkd_helper_x86.exe`** (bound to a Job Object to prevent orphans), covering x64 & x86 simultaneously |
+| **Safe DLL unload & zero directory locking** | `CreateThread` + `FreeLibraryAndExitThread` inside `DllMain` risks Loader Lock deadlocks and often leaves DLLs locked in the app directory | Minimal `DllMain`, `InitOnceExecuteOnce` lazy init, `UnhookWindowsHookEx` + gentle `WM_NULL` wake-up, and **bounded `%TEMP%` staging slots (`slot_0`–`slot_3`)** — zero app-folder lock on exit and safe from Windows `aatomSysLoaded[32]` exhaustion |
+| **Idle hotkey prober** | None | Built-in **zero-side-effect prober** (`RegisterHotKey(NULL)` + immediate `UnregisterHotKey`) for single-key checks, batch scans, and free alternative suggestions |
+| **`WH_KEYBOARD_LL` swallow detection** | Silent when a low-level keyboard hook swallows a key | Observe-only `WH_KEYBOARD_LL` 3-way correlator accurately distinguishes **Unassigned**, **High-Priv / System `RegisterHotKey`**, and **Suspected `WH_KEYBOARD_LL` Swallow** |
+| **`WM_SETHOTKEY` accuracy** | Relies on `WM_ACTIVATE`, causing false positives on mouse clicks or `Alt+Tab` | Correlates with atomic `WH_KEYBOARD_LL` key/timestamp state for zero-false-positive `WM_SETHOTKEY` and cross-process `SC_HOTKEY` detection |
+| **UI & usability** | 2-column table, no DPI scaling, no filter or context menu | ComCtl32 v6, Per-Monitor DPI V2, automatic dark title bar, 7-column filterable table, `Ctrl+C` row copy, context menu (open file location / copy path / probe), UTF-8 BOM CSV export, one-click **Restart as Administrator**, cross-IL single-instance wake, degraded startup fallback, and About / GPL-3.0 dialog |
 
 ---
 
-## 目录与交付文件说明
+## Portable Distribution Layout
 
-编译后的绿色便携包位于 `dist/`，仅需保留以下 4 个文件在同一目录即可随处运行：
+Compiled artifacts are staged in `dist/`. Keep these files together in one folder to run portably anywhere:
 
-- `HotkeyDetectivePlus.exe`（x64 主程序，唯一用户入口）
-- `hkd_helper_x86.exe`（x86 无界面后台协调器，由主程序自动启停）
-- `hkd_hook_x64.dll`（64 位全局消息钩子库，仅依赖 `USER32.dll` / `KERNEL32.dll`）
-- `hkd_hook_x86.dll`（32 位全局消息钩子库，仅依赖 `USER32.dll` / `KERNEL32.dll`）
+- `HotkeyDetectivePlus.exe` — x64 main GUI & host entry point
+- `hkd_helper_x86.exe` — background x86 hook coordinator (auto-managed by the host)
+- `hkd_hook_x64.dll` — 64-bit global message hook DLL (depends only on `USER32.dll` / `KERNEL32.dll`)
+- `hkd_hook_x86.dll` — 32-bit global message hook DLL (depends only on `USER32.dll` / `KERNEL32.dll`)
+- `LICENSE` — full GNU GPL-3.0 license text
 
-测试夹具位于 `dist/test/`（`hkd_tester_x64.exe` / `hkd_tester_x86.exe`），用于验证 4 类热键注册与吞键机制。
-
----
-
-## 使用指南
-
-1. 运行 `dist\HotkeyDetectivePlus.exe`（默认免 UAC 秒开，如需排查以管理员身份运行的程序如 PowerToys，点击右上角 **“以管理员重启”**）。
-2. **实时监测**：
-   - 全局按下待排查快捷键，即可捕获 `RegisterHotKey (HWND)`、`RegisterHotKey (Thread/NULL)`、`WM_SETHOTKEY` 对应的 PID、架构、进程路径与机制。
-   - **聚焦本程序窗口**按下快捷键，可额外区分 **未占用**、**高权限/系统 `RegisterHotKey` 占用** 与 **疑似 `WH_KEYBOARD_LL` 吞键**。
-   - 若在本工具启动之后新打开了 AHK / PowerToys 等挂钩工具，点击 **“重挂钩子”** 可将本工具观测钩子重新置于链首。
-   - 右键任意条目可 **打开文件位置**、**复制路径/整行/PID/热键** 或跳转到空闲探测器复检。
-3. **空闲探测**：
-   - 切换至 **“空闲探测”** 页，支持单键即时探测（被占时自动推荐同主键空闲替代组合）及常见组合批量零副作用扫描。
+Multi-mode verification fixtures are placed in `dist/test/` (`hkd_tester_x64.exe` / `hkd_tester_x86.exe`).
 
 ---
 
-## 纯用户态能力边界（透明说明）
+## Usage
 
-- **空闲探测器**：仅探测 Windows 系统 `RegisterHotKey` 热键表占用状态；纯靠 `WH_KEYBOARD_LL` 拦截的快捷键不会出现在系统热键表中，需在“实时监测”页聚焦按下通过吞键提示识别。
-- **低级键盘钩子（`WH_KEYBOARD_LL`）归属**：Windows 纯用户态 API 不暴露其他进程安装的 `WH_KEYBOARD_LL` 钩子所有者，因此吞键提示仅能准确判断“物理按键被吞且非 `RegisterHotKey` 占用”，并列出当前运行中的常见挂钩工具作为参考线索，不伪造确定归属。
-- **受保护系统进程（PPL / UIAccess / 系统保留键）**：如 `Win+L`、`Ctrl+Alt+Del` 或受内核保护进程注册的热键无法通过用户态钩子注入，程序会通过 `1409` 交叉探测将其归类为“高权限/系统 RegisterHotKey”。
+1. Launch `dist\HotkeyDetectivePlus.exe` (starts without UAC by default; click **“以管理员重启”** in the top-right corner when inspecting elevated apps such as PowerToys).
+2. **Real-time Monitor**:
+   - Press any global shortcut anywhere to capture `RegisterHotKey (HWND)`, `RegisterHotKey (Thread/NULL)`, or `WM_SETHOTKEY` with PID, architecture, full process path, and mechanism.
+   - **Focus the main window** and press a shortcut to additionally classify **Unassigned**, **High-Priv / System `RegisterHotKey`**, or **Suspected `WH_KEYBOARD_LL` Swallow**.
+   - If another hook-based tool (e.g. AutoHotkey, PowerToys) starts after this tool, click **“重挂钩子” (Re-hook)** to move the observer hook back to the top of the chain.
+   - Select a row and press `Ctrl+C` to copy the row, or right-click to open file location, copy path/PID/hotkey, or jump to the prober.
+3. **Idle Hotkey Prober**:
+   - Switch to **“空闲探测”** for zero-side-effect single-key checks (with automatic free-alternative suggestions on conflict) and batch scans across common modifier groups.
 
 ---
 
-## 从源码构建
+## Pure User-Mode Boundaries
 
-环境要求：Windows 10/11 + Visual Studio 2022/2026（勾选 C++ 桌面开发，含 x64 与 x86 工具链、CMake、Ninja）。
+- **Idle Prober**: Probes Windows' `RegisterHotKey` table only. Shortcuts intercepted purely by `WH_KEYBOARD_LL` do not appear in the system hotkey table and should be checked by pressing them while focusing the Real-time Monitor window.
+- **`WH_KEYBOARD_LL` Ownership**: Windows user-mode APIs do not expose which process owns another application's `WH_KEYBOARD_LL` hook. The swallow detector therefore reports that the key was intercepted outside `RegisterHotKey` and lists running common hook-using tools strictly as non-definitive hints.
+- **Protected System Processes (PPL / UIAccess / Reserved Keys)**: Shortcuts owned by protected system processes (e.g. `Win+L`, `Ctrl+Alt+Del`) cannot be injected by user-mode hooks and are classified via `1409` cross-probing as High-Priv / System `RegisterHotKey`.
+
+---
+
+## Build from Source
+
+Requirements: Windows 10/11 + Visual Studio 2022/2026 (**Desktop development with C++**, including x64 & x86 toolchains, CMake, and Ninja).
 
 ```powershell
-# 一键编译 x64 + x86 Release 绿色包至 dist/
+# Build both x64 and x86 Release binaries into dist/
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release
 
-# 清理后全量重新构建
+# Clean rebuild
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release -Clean
 ```
 
 ---
 
-## 开源协议与致谢
+## License & Attribution
 
-本项目基于 [ITachiLab/hotkey-detective](https://github.com/ITachiLab/hotkey-detective)（原作者 Krzysztof "Itachi" Bąk，基于 `1.2.0-alpha` 分支 `8c10832`）二次开发，延续原仓库的 **GNU General Public License v3.0 (GPL-3.0)** 协议开源，详见 [LICENSE](LICENSE)。
+Based on [ITachiLab/hotkey-detective](https://github.com/ITachiLab/hotkey-detective) (`1.2.0-alpha`, commit `8c10832`, Original work: Copyright (C) 2021 Krzysztof "Itachi" Bąk).  
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
