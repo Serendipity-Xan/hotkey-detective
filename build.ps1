@@ -4,7 +4,9 @@ param(
     [string]$Config = "Release",
     [switch]$Clean,
     [switch]$SkipDetective,
-    [switch]$SkipTester
+    [switch]$SkipTester,
+    [switch]$Installer,
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -97,6 +99,31 @@ foreach ($f in $testArtifacts) {
     if (Test-Path $f) {
         Copy-Item -Force $f $distTest
         Write-Host "Staged -> $distTest\$(Split-Path -Leaf $f)" -ForegroundColor Green
+    }
+}
+
+if ($Installer) {
+    $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+    if (-not $iscc) {
+        foreach ($candidate in @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+        )) {
+            if (Test-Path $candidate) {
+                $iscc = $candidate
+                break
+            }
+        }
+    }
+    if (-not $iscc) {
+        throw "Inno Setup 6 (ISCC.exe) not found. Install via: winget install JRSoftware.InnoSetup"
+    }
+    $issPath = Join-Path $ProjectRoot "installer\HotkeyDetectivePlus.iss"
+    Write-Host "=== Building Windows Installer (v$Version) ===" -ForegroundColor Cyan
+    & $iscc "/DMyAppVersion=$Version" $issPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup build failed with exit code $LASTEXITCODE"
     }
 }
 

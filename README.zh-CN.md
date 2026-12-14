@@ -8,6 +8,15 @@
 
 ---
 
+## 快速下载
+
+无需本地编译，直接前往 **[Releases](https://github.com/Serendipity-Xan/hotkey-detective/releases)** 页面下载成品：
+
+- **安装包（推荐）**：`HotkeyDetectivePlus-v2.0.0-Setup.exe` —— 标准 Windows 安装向导，支持免 UAC 当前用户安装或所有用户安装、自动创建开始菜单与桌面快捷方式，可在 Windows“已安装的应用”中一键干净卸载。
+- **绿色便携包**：`HotkeyDetectivePlus-v2.0.0-win-portable.zip` —— 解压至任意目录，直接双击 `HotkeyDetectivePlus.exe` 即可运行。
+
+---
+
 ## 核心特性与相对原版的改进
 
 | 能力维度 | 原版 (`1.2.0-alpha`) | Hotkey Detective Plus |
@@ -66,6 +75,9 @@
 ```powershell
 # 一键编译 x64 + x86 Release 绿色包至 dist/
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release
+
+# 同时打包 Windows 安装程序 Setup.exe（需已安装 Inno Setup 6）
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release -Installer
 
 # 清理后全量重新构建
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release -Clean

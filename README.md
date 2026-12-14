@@ -8,6 +8,15 @@ Built strictly around **pure user-mode, driverless, statically linked CRT (`/MT`
 
 ---
 
+## Download
+
+Pre-built binaries are available on the **[Releases](https://github.com/Serendipity-Xan/hotkey-detective/releases)** page (no local compilation needed):
+
+- **Installer (Recommended)**: `HotkeyDetectivePlus-v2.0.0-Setup.exe` — standard Windows wizard with Start Menu / optional Desktop shortcut and clean uninstall via Windows Settings (installs per-user without UAC by default, or optionally for all users).
+- **Portable ZIP**: `HotkeyDetectivePlus-v2.0.0-win-portable.zip` — extract anywhere and run `HotkeyDetectivePlus.exe` directly.
+
+---
+
 ## Key Improvements over Upstream (`1.2.0-alpha`)
 
 | Capability | Upstream (`1.2.0-alpha`) | Hotkey Detective Plus |
@@ -66,6 +75,9 @@ Requirements: Windows 10/11 + Visual Studio 2022/2026 (**Desktop development wit
 ```powershell
 # Build both x64 and x86 Release binaries into dist/
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release
+
+# Build binaries + Windows Setup.exe installer (requires Inno Setup 6)
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release -Installer
 
 # Clean rebuild
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Config Release -Clean
